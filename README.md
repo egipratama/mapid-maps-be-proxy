@@ -6,8 +6,8 @@ Contoh implementasi **backend proxy** untuk [MAPID Basemap](https://basemap.mapi
 
 ```
 Frontend (HTML)  -->  Backend Proxy (Fastify:4000)  -->  basemap.mapid.io
-                      |
-                      API Key disimpan hanya di backend (.env)
+                       |
+                       API Key disimpan hanya di backend (.env)
 ```
 
 ## Struktur Project
@@ -20,7 +20,7 @@ mapid-maps-be-proxy/
 │   ├── package.json
 │   └── node_modules/
 └── frontend/
-    └── index.html        # Halaman peta dengan MapLibre GL JS
+    └── index.html         # Halaman peta dengan MapLibre GL JS
 ```
 
 ## Cara Menjalankan
@@ -42,6 +42,8 @@ Buka `frontend/index.html` menggunakan **Live Server** (ekstensi VS Code) atau l
 
 > Pastikan backend sudah berjalan sebelum membuka frontend.
 
+> **Tip:** Gunakan **mode Incognito / Private Browsing** saat develop agar tidak terkena cache browser. Jika sudah pernah membuka versi lama, cache style atau tile bisa membuat perubahan tidak langsung terlihat.
+
 ## Konfigurasi Environment
 
 Salin `.env.example` menjadi `.env` dan isi variabel berikut:
@@ -56,17 +58,49 @@ Salin `.env.example` menjadi `.env` dan isi variabel berikut:
 
 | Endpoint | Deskripsi |
 |---|---|
-| `/api/map/style.json` | Mengambil style JSON, URL tile diganti ke proxy |
-| `/api/map/proxy/*` | Proxy tile (`.pbf` / `.png`), sprite, dan glyph |
+| `/api/map/style.json` | Mengambil style JSON, semua URL di-rewrite ke proxy dan API Key dihapus |
+| `/api/map/proxy/*` | Proxy tile (`.pbf` / `.png`), sprite, glyph, dan response JSON lainnya |
 
 ## Cara Kerja
 
 1. Frontend meminta style peta ke `/api/map/style.json`.
-2. Backend mengambil style asli dari MapID, lalu mengganti semua URL tile mengarah ke endpoint proxy sendiri (`/api/map/proxy/*`).
-3. Frontend meminta tile ke `/api/map/proxy/*`.
-4. Backend meneruskan request ke `basemap.mapid.io` dengan API Key, lalu mengembalikan binary tile ke frontend.
+2. Backend mengambil style asli dari MapID, lalu:
+   - Mengganti semua URL `basemap.mapid.io` mengarah ke endpoint proxy sendiri (`/api/map/proxy/*`).
+   - Menghapus seluruh `?key=...` dari URL agar API Key tidak terlihat di frontend.
+3. Frontend meminta tile/sprite/glyph ke `/api/map/proxy/*` **tanpa key**.
+4. Backend menambahkan API Key, meneruskan request ke `basemap.mapid.io`, dan mengembalikan hasil ke frontend.
+5. Jika response dari MapID berupa JSON (misal: TileJSON, sprite metadata), backend juga me-rewrite URL di dalamnya sebelum mengirim ke frontend.
 
 Dengan cara ini, **API Key tidak pernah terlihat** oleh frontend atau pengguna.
+
+## Mekanisme URL Rewrite
+
+Backend melakukan dua rewrite pada setiap response JSON:
+
+| Rewrite | Sebelum | Sesudah |
+|---|---|---|
+| Domain | `https://basemap.mapid.io` | `http://localhost:4000/api/map/proxy` |
+| API Key | `?key=your_api_key` | *(dihapus)* |
+
+Contoh URL style yang diterima frontend:
+
+```
+http://localhost:4000/api/map/proxy/data/mapidtiles/11/1631/1060.pbf
+```
+
+Bukan:
+
+```
+https://basemap.mapid.io/data/mapidtiles/11/1631/1060.pbf?key=your_api_key
+```
+
+## Troubleshooting
+
+| Masalah | Solusi |
+|---|---|
+| Masih nembak ke `basemap.mapid.io` | Buka di **Incognito** atau hard refresh (`Ctrl+Shift+R`). Cache browser bisa menyimpan style lama. |
+| API Key masih kelihatan di inspect | Pastikan backend sudah di-restart setelah perubahan kode. |
+| Peta tidak muncul | Cek console browser untuk error, pastikan backend berjalan dan `MAPID_API_KEY` sudah terisi di `.env`. |
 
 ## Pengamanan (Opsional)
 
